@@ -193,7 +193,7 @@ async function copyAlbum(){
  try{
   const data=JSON.stringify({hidden:hiddenIds})
   const token=(await seal(data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-  const link=location.origin+location.pathname+'?v=9#'+secret+'..'+token
+  const link=location.origin+location.pathname+'?v=10#'+secret+'..'+token
   if(link.length>16000)return message('댓글이 많아 링크에 모두 담을 수 없습니다.')
   await navigator.clipboard.writeText(link)
   message('현재 사진을 담은 가족용 링크를 복사했습니다.')
