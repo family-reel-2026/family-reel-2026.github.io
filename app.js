@@ -19,7 +19,7 @@ const button=(label,action,html,cls='')=>{
 let key,all,mode='intro',before='intro',idx=0,playing=true,frame,elapsed=0,last=0,active,ready=false,progress
 const cache=new Map()
 async function read(name){
- const r=await fetch(name+'.bin?v='+(name==='index'?'words9':'12e2b5d'))
+ const r=await fetch(name+'.bin?v='+(name==='index'?'sydney11':'12e2b5d'))
  if(!r.ok)throw Error('load')
  const bytes=new Uint8Array(await r.arrayBuffer())
  return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12))
@@ -193,7 +193,7 @@ async function copyAlbum(){
  try{
   const data=JSON.stringify({hidden:hiddenIds})
   const token=(await seal(data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-  const link=location.origin+location.pathname+'?v=10#'+secret+'..'+token
+  const link=location.origin+location.pathname+'?v=11#'+secret+'..'+token
   if(link.length>16000)return message('댓글이 많아 링크에 모두 담을 수 없습니다.')
   await navigator.clipboard.writeText(link)
   message('현재 사진을 담은 가족용 링크를 복사했습니다.')
