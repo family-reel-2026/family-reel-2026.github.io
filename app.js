@@ -19,7 +19,7 @@ const button=(label,action,html,cls='')=>{
 let key,all,mode='intro',before='intro',idx=0,playing=true,frame,elapsed=0,last=0,active,ready=false,progress
 const cache=new Map()
 async function read(name){
- const r=await fetch(name+'.bin?v='+(name==='index'?'dates1':'12e2b5d'))
+ const r=await fetch(name+'.bin?v='+(name==='index'?'words9':'12e2b5d'))
  if(!r.ok)throw Error('load')
  const bytes=new Uint8Array(await r.arrayBuffer())
  return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12))
@@ -112,7 +112,7 @@ function intro(){
  makeField()
  const center=document.createElement('div')
  center.className='center'
- center.innerHTML='<h1><span>우리가족의</span> 2026</h1>'
+ center.innerHTML='<h1><span>우리가족의 2026</span>우리 넷이 모이면<svg viewBox="0 0 340 40" aria-hidden="true"><path d="M5 29Q81 6 233 15Q270 17 288 24Q280 26 244 27M299 19C281 -4 315 -4 311 21C322 -3 344 2 329 18L308 34Q306 28 299 19"/></svg></h1>'
  center.append(button('앨범 재생',()=>{playing=true;show(0)},icon('play'),'circle'))
  main.append(center)
 }
@@ -128,7 +128,17 @@ function openFrame(a,el,back){
  hero=button(label(a)+' 확대',zoom,'','sheet')
  const date=document.createElement('time')
  date.textContent=a.date.replaceAll('.', ' . ')
- hero.append(el,date)
+ date.dateTime=a.date.replaceAll('.','-')
+ const margin=document.createElement('span')
+ margin.className='margin'
+ if(a.caption){
+  const line=document.createElement('span')
+  line.textContent=a.caption
+  margin.append(line)
+  hero.setAttribute('aria-description',a.caption)
+ }
+ margin.append(date)
+ hero.append(el,margin)
  stage.append(hero)
  if(!previous)return
  previous.classList.add('leaving')
@@ -183,7 +193,7 @@ async function copyAlbum(){
  try{
   const data=JSON.stringify({hidden:hiddenIds})
   const token=(await seal(data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-  const link=location.origin+location.pathname+'?v=8#'+secret+'..'+token
+  const link=location.origin+location.pathname+'?v=9#'+secret+'..'+token
   if(link.length>16000)return message('댓글이 많아 링크에 모두 담을 수 없습니다.')
   await navigator.clipboard.writeText(link)
   message('현재 사진을 담은 가족용 링크를 복사했습니다.')
