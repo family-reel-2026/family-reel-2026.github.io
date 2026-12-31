@@ -19,7 +19,7 @@ const button=(label,action,html,cls='')=>{
 let key,all,mode='intro',before='intro',idx=0,playing=true,frame,elapsed=0,last=0,active,ready=false,cycle,progress
 const cache=new Map()
 async function read(name){
- const r=await fetch(name+'.bin?v=12e2b5d')
+ const r=await fetch(name+'.bin?v='+(name==='index'?'dates1':'12e2b5d'))
  if(!r.ok)throw Error('load')
  const bytes=new Uint8Array(await r.arrayBuffer())
  return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12))
@@ -37,6 +37,7 @@ function reset(view){
  hero=source=null;main.dataset.mode=view
  $('footer').hidden=view!=='show'
  $('#home span').hidden=view==='intro'
+ updateTools()
  $('#gallery').ariaLabel=view==='wall'?'목록 닫기':'전체 보기'
  $('#gallery').innerHTML=view==='wall'?icon('close'):icon('grid')
 }
@@ -60,12 +61,12 @@ function makeField(){
  const rows=Math.max(4,Math.min(10,Math.round(50/cols)))
  const count=cols*rows
  const space=innerWidth<700?5:9
- const order=all.map((_,i)=>i*37%all.length)
+ const order=all.map((_,i)=>i).sort((a,b)=>((a*37)%101)-((b*37)%101))
  const first=order.indexOf(0)
  const featured=order.findIndex(i=>all[i].cover)
  const start=Math.floor(rows*.25)
- ;[order[start],order[first]]=[order[first],order[start]]
- ;[order[rows+1],order[featured]]=[order[featured],order[rows+1]]
+ if(order.length>start)[order[start],order[first]]=[order[first],order[start]]
+ if(featured>=0&&order.length>rows+1)[order[rows+1],order[featured]]=[order[featured],order[rows+1]]
  for(let c=0;c<cols;c++){
   const weights=Array.from({length:rows},(_,r)=>1+.26*Math.sin(c*4.6+r*2.5))
   const sum=weights.reduce((a,b)=>a+b,0)
@@ -76,7 +77,7 @@ function makeField(){
    slot.className='float'
    slot.style.cssText='left:calc('+(-1+c*102/cols)+'% + '+space/2+'px);top:calc('+y+'% + '+space/2+'px);width:calc('+102/cols+'% - '+space+'px);height:calc('+h+'% - '+space+'px);--z:'+(6+i%5*2)+';--time:'+(4+i%7*.52)+'s;--offset:-'+i*.74+'s;--delay:'+(i*17%count)*.014+'s'
    const b=button('',()=>{if(mode==='intro')playing=true;show(+b.dataset.index)},'')
-   put(b,order[i])
+   put(b,order[i%order.length])
    tiles.push(b);slot.append(b);field.append(slot)
    y+=h
   }
@@ -222,29 +223,188 @@ function wall(){
  const grid=document.createElement('div');grid.className='wall'
  all.forEach((a,i)=>{
   const b=button(label(a),()=>{playing=true;show(i)},preview(a),'cell')
-  b.style.animationDelay=Math.min(i*12,450)+'ms';grid.append(b)
+  b.style.animationDelay=Math.min(i*12,450)+'ms'
+  const box=document.createElement('div');box.className='box'
+  b.insertAdjacentHTML('beforeend','<span>'+a.date+'</span>')
+  box.append(b)
+  if(editing)box.append(button('삭제 '+label(a),()=>changeItem(a,true),'×','delete'))
+  grid.append(box)
  })
  main.append(grid)
 }
+const [secret,adminToken,snapshot]=location.hash.slice(1).split('.')
+const EDITING=true
+const endpoint=''
+const encoder=new TextEncoder()
+const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(text))),b=>b.toString(16).padStart(2,'0')).join('')
+let originals,editing=false,guestKey,access,hiddenIds=[],entries=[],busy=false
+const localName='reel2026-v1'
+let shared
+async function copyAlbum(){
+ try{
+  const data=JSON.stringify({hidden:hiddenIds,notes:entries})
+  const token=(await seal(data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+  const link=location.origin+location.pathname+'?v=7#'+secret+'..'+token
+  if(link.length>16000)return message('댓글이 많아 링크에 모두 담을 수 없습니다.')
+  await navigator.clipboard.writeText(link)
+  message('현재 사진과 댓글을 담은 가족용 링크를 복사했습니다.')
+ }catch{message('링크를 복사하려면 클립보드 접근을 허용해 주세요.')}
+}
+
+async function storage(op='list',data={}){
+ if(!endpoint){
+  const record=JSON.parse(localStorage.getItem(localName)||'{"hidden":[],"notes":[]}')
+  if(op==='note')record.notes.unshift(data.body)
+  if(op==='set'&&editing)record.hidden=data.hidden
+  if(op!=='list')localStorage.setItem(localName,JSON.stringify(record))
+  if(shared)return {hidden:shared.hidden,notes:[...new Set([...record.notes,...shared.notes])]}
+  return record
+ }
+ const response=await fetch(endpoint,{method:'POST',referrerPolicy:'no-referrer',credentials:'omit',body:JSON.stringify({access,op,...data,...(op==='set'?{admin:adminToken}:{})}),signal:AbortSignal.timeout(18000)})
+ const record=await response.json()
+ if(!Array.isArray(record.hidden)||!Array.isArray(record.notes))throw Error('unavailable')
+ return record
+}
+async function seal(data){
+ const iv=crypto.getRandomValues(new Uint8Array(12))
+ const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv},guestKey,encoder.encode(data))
+ return btoa(String.fromCharCode(...iv,...new Uint8Array(sealed)))
+}
+async function unpack(body){
+ const buf=Uint8Array.from(atob(body),c=>c.charCodeAt(0))
+ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},guestKey,buf.slice(12))))
+}
+async function setup(){
+ editing=EDITING&&!!adminToken&&await digest(adminToken)==='b2cbd3d7f3cd3cb2226e848049a1ec91f89a93e0a6b2bc55676eabef9de8858b'
+ access=await digest('guestbook:'+secret)
+ guestKey=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',encoder.encode('note:'+secret)),'AES-GCM',false,['encrypt','decrypt'])
+ originals=all
+ if(snapshot&&!endpoint&&!adminToken){
+  shared=await unpack(snapshot.replaceAll('-','+').replaceAll('_','/'))
+  if(!Array.isArray(shared.hidden)||!Array.isArray(shared.notes)||shared.hidden.length>=all.length)throw Error('link')
+ }
+ const record=await storage()
+ hiddenIds=record.hidden
+ entries=record.notes
+ all=originals.filter(a=>!hiddenIds.includes(a.id))
+ $('#book').onclick=end
+ $('#bin').onclick=trash
+ $('#remove').onclick=()=>changeItem(all[idx],true)
+}
+function updateTools(){
+ $('#info').hidden=mode!=='show'
+ $('#remove').hidden=!editing
+ $('#bin').hidden=!editing||!hiddenIds.length
+ $('#book').hidden=mode==='end'
+ if(mode==='show')$('#date').textContent=all[idx]?.date||''
+}
+function message(text){
+ $('#notice').textContent=text
+ clearTimeout(message.timer)
+ message.timer=setTimeout(()=>$('#notice').textContent='',4000)
+}
+function askRemoval(a){
+ const box=$('#confirm')
+ box.querySelector('time').textContent=a.date
+ box.querySelector('img').src=thumb(a)
+ box.returnValue=''
+ box.showModal()
+ return new Promise(resolve=>box.onclose=()=>resolve(box.returnValue==='yes'))
+}
+async function changeItem(a,remove){
+ if(!editing||busy)return
+ if(remove&&all.length===1)return message('마지막 한 장은 남겨 주세요.')
+ const wasPlaying=playing
+ if(mode==='show'){playing=false;sync()}
+ if(remove&&!await askRemoval(a)){
+  playing=wasPlaying;sync();return
+ }
+ busy=true
+ const current=mode
+ const pos=idx
+ try{
+  message('저장 중…')
+  const hidden=remove?[...new Set([...hiddenIds,a.id])]:hiddenIds.filter(id=>id!==a.id)
+  const record=await storage('set',{hidden})
+  hiddenIds=record.hidden
+  all=originals.filter(f=>!hiddenIds.includes(f.id))
+  playing=false
+  if(current==='trash'&&hiddenIds.length)trash()
+  else if(current==='wall'){reset('intro');wall()}
+  else if(current==='show'){reset('intro');show(Math.min(pos,all.length-1))}
+  else intro()
+  message((remove?'앨범에서 삭제했습니다.':'복원했습니다.')+(endpoint?'':' 이 브라우저에 저장됩니다.'))
+ }catch{message('저장하지 못했습니다. 다시 시도해 주세요.')}
+ finally{busy=false}
+}
+function trash(){
+ reset('trash')
+ const grid=document.createElement('div');grid.className='wall'
+ for(const a of originals.filter(f=>hiddenIds.includes(f.id))){
+  grid.append(button('복원 '+label(a),()=>changeItem(a,false),preview(a)+'<span>복원</span>','cell'))
+ }
+ main.append(grid)
+}
+async function drawNotes(){
+ const list=$('#notes')
+ if(!list)return
+ const notes=await Promise.all(entries.map(b=>unpack(b).catch(()=>null)))
+ list.replaceChildren()
+ notes.filter(Boolean).forEach(note=>{
+  const item=document.createElement('article'),name=document.createElement('strong'),date=document.createElement('time'),body=document.createElement('p')
+  name.textContent=note.name
+  date.textContent=new Date(note.time).toLocaleDateString('ko-KR')
+  body.textContent=note.text
+  item.append(name,date,body);list.append(item)
+ })
+}
+async function refreshNotes(){
+ try{entries=(await storage()).notes;await drawNotes()}catch{message('댓글을 새로 불러오지 못했습니다.')}
+}
 function end(){
  reset('end')
- const a=all.find(a=>a.cover)||all.at(-1)
- main.innerHTML='<div class="closing"><img alt="우리 가족" src="'+thumb(a)+'"><p>우리 가족, 2026년 한 해 정말 수고 많았어요.<br>내년에도 우리 넷, 자주 웃고 건강해요.</p></div>'
+ const a=all.find(a=>a.cover&&!a.v)||all.find(a=>!a.v)||all.at(-1)
+ main.innerHTML='<div class="closing"><section><img alt="우리 가족" src="'+thumb(a)+'"><p>우리 가족, 2026년 한 해 정말 수고 많았어요.<br>내년에도 우리 넷, 자주 웃고 건강해요.</p></section><section class="guest"><div><h2>가족에게 한마디</h2><button id="refresh" aria-label="댓글 새로고침">'+icon('again')+'</button></div><form><input aria-label="이름" placeholder="이름" required maxlength="18"><textarea aria-label="댓글" placeholder="올해 기억에 남는 순간을 남겨 주세요." required maxlength="400"></textarea><div><small></small><button type="submit">남기기</button></div></form><div id="notes" aria-live="polite"></div></section></div>'
  const el=$('.closing img')
- media(a).then(u=>el.src=u).catch(()=>{})
- $('.closing').append(button('처음부터 다시 보기',intro,icon('again')))
+ if(!a.v)media(a).then(u=>el.src=u).catch(()=>{})
+ $('.closing section').append(button('처음부터 다시 보기',intro,icon('again')))
+ $('.guest form small').textContent=endpoint?'가족 링크로 함께 보는 글입니다.':'이 브라우저에 저장됩니다.'
+ if(!endpoint){
+  const copy=button('가족용 링크 복사',copyAlbum,'가족용 링크 복사','copy')
+  const hint=document.createElement('small')
+  hint.textContent='지금 보이는 사진과 댓글을 함께 보려면 새 링크를 가족에게 보내 주세요.'
+  $('.guest form').after(copy,hint)
+ }
+ $('#refresh').onclick=refreshNotes
+ drawNotes()
+ if(endpoint)refreshNotes()
+ $('.guest form').onsubmit=async e=>{
+  e.preventDefault()
+  const form=e.currentTarget,[name,text,submit]=form.elements
+  if(!name.value.trim()||!text.value.trim())return message('이름과 글을 입력해 주세요.')
+  submit.disabled=true;submit.textContent='저장 중…'
+  try{
+   const body=await seal(JSON.stringify({name:name.value.trim(),text:text.value.trim(),time:Date.now()}))
+   const record=await storage('note',{body})
+   entries=record.notes
+   text.value='';await drawNotes()
+   message('글을 남겼습니다.')
+  }catch{message('저장하지 못했습니다. 다시 시도해 주세요.')}
+  finally{submit.disabled=false;submit.textContent='남기기'}
+ }
 }
 function show(i){
+ if(busy&&mode==='show')return
  if(i<0)return intro()
  if(i>=all.length)return end()
  if(mode==='show'&&idx===i)return
- if(mode!=='intro'&&mode!=='show'){reset('show');makeField()}
+ if((mode!=='intro'&&mode!=='show')||!field?.isConnected){reset('show');makeField()}
  clearTimeout(previewTimer);clearInterval(cycle);cancelAnimationFrame(frame)
  if(active?.tagName==='VIDEO')active.pause()
  $('.center')?.remove()
  mode='show';main.dataset.mode=mode
  $('footer').hidden=false;$('#home span').hidden=false
- idx=i;elapsed=0;ready=false
+ idx=i;elapsed=0;ready=false;updateTools()
  const a=all[i],page=Math.floor(i/per),start=page*per
  const strip=$('#strip')
  strip.replaceChildren()
@@ -291,7 +451,7 @@ function tick(now){
  frame=requestAnimationFrame(tick)
 }
 function zoom(){
- const el=active.cloneNode(true)
+ const el=active.cloneNode(true);dialog.dataset.date=all[idx].date
  if(all[idx].v){el.muted=true;el.controls=true;el.playsInline=true;el.currentTime=active.currentTime;el.autoplay=true}
  dialog.prepend(el);dialog.showModal();sync()
  const item=all[idx]
@@ -303,7 +463,7 @@ $('dialog button').innerHTML=icon('close')
 $('#toggle').onclick=()=>{playing=!playing;sync()}
 $('#home').onclick=intro;$('#gallery').onclick=wall
 function step(d){
- if(!all||dialog.open||mode==='wall')return
+ if(!all||dialog.open||mode==='wall'||mode==='trash'||busy)return
  if(mode==='intro'){if(d>0){playing=true;show(0)}}
  else if(mode==='end'){if(d<0)show(all.length-1);else intro()}
  else show(idx+d)
@@ -313,7 +473,7 @@ for(const [name,d] of [['prev',-1],['next',1]]){
 }
 document.onvisibilitychange=sync
 onkeydown=e=>{
- if(dialog.open||!all)return
+ if(dialog.open||$('#confirm').open||!all||e.target.matches('input,textarea'))return
  if(e.key==='ArrowRight')step(1)
  if(e.key==='ArrowLeft')step(-1)
  if(e.key==='Escape'){if(mode==='wall')wall();else intro()}
@@ -321,16 +481,18 @@ onkeydown=e=>{
 }
 let x,y
 main.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY}
-main.ontouchend=e=>{const t=e.changedTouches[0],dx=x-t.clientX;if(Math.abs(dx)>Math.max(50,Math.abs(t.clientY-y)*1.5))step(Math.sign(dx))}
+main.ontouchend=e=>{if(mode==='end')return;const t=e.changedTouches[0],dx=x-t.clientX;if(Math.abs(dx)>Math.max(50,Math.abs(t.clientY-y)*1.5))step(Math.sign(dx))}
 async function init(){
  try{
-  const raw=atob(location.hash.slice(1).replaceAll('-','+').replaceAll('_','/'))
+  const raw=atob(secret.replaceAll('-','+').replaceAll('_','/'))
   key=await crypto.subtle.importKey('raw',Uint8Array.from(raw,c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt'])
   all=JSON.parse(new TextDecoder().decode(await read('index'))).flat()
-  $('header').hidden=false;intro()
+  await setup();$('header').hidden=false;intro()
  }catch{
   main.innerHTML='<div id="message"></div>'
   $('#message').textContent=location.hash?'연결 상태와 링크를 확인해 주세요.':'가족에게 받은 전체 링크로 열어 주세요.'
  }
 }
 init()
+
+addEventListener('hashchange',()=>location.reload())
