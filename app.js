@@ -31,66 +31,186 @@ function media(a){
 const label=a=>(a.v?'영상 ':'사진 ')+pad(a.id)
 const preview=a=>'<img alt="" src="'+thumb(a)+'">'+(a.v?icon('play'):'')
 function reset(view){
- clearInterval(cycle);cancelAnimationFrame(frame)
+ clearTimeout(previewTimer);clearInterval(cycle);cancelAnimationFrame(frame)
  if(active?.tagName==='VIDEO')active.pause()
  active=null;mode=view;main.replaceChildren();main.onpointermove=null;main.onpointerleave=null
- $('footer').hidden=$('#pages').hidden=view!=='show'
+ hero=source=null;main.dataset.mode=view
+ $('footer').hidden=view!=='show'
  $('#home span').hidden=view==='intro'
  $('#gallery').ariaLabel=view==='wall'?'목록 닫기':'전체 보기'
- $('#gallery').innerHTML=view==='wall'?icon('close'):all.length+icon('grid')
+ $('#gallery').innerHTML=view==='wall'?icon('close'):icon('grid')
 }
-const narrow=matchMedia('(max-aspect-ratio: 4/5)')
-function intro(){
- reset('intro')
- main.innerHTML='<div class="field"></div><div class="center"><h1><span>우리가족의</span> 2026</h1></div>'
- $('.center').append(button('앨범 재생',()=>{playing=true;show(0)},icon('play'),'circle'))
- const field=$('.field')
- // Center coordinates, width and aspect ratio of each independent print.
- const layout=narrow.matches?
- [[8,15,21,.82],[32,11,20,1.24],[56,15,21,.9],[83,14,22,1.35],
- [3,30,20,1.2],[26,28,23,.99],[51,31,18,1.15],[78,30,27,1.35],
- [8,46,20,.88],[94,46,22,.84],[3,60,20,1.25],[88,61,23,1.35],
- [17,74,26,1.18],[45,72,20,.93],[72,76,24,1.18],[96,77,17,.86],
- [3,93,24,1.1],[31,91,22,1.2],[58,94,24,1.2],[85,92,20,1.12]]:
- [[6,23,11,1.32],[18,10,10,1.18],[31,17,12,1.36],[44,8,9,1.2],[56,14,10,.98],[69,10,11,1.35],[82,18,11,1.15],[96,26,12,1.32],
- [3,45,10,1.2],[16,35,12,.95],[30,41,11,1.25],[70,37,11,1.21],[84,43,12,1.08],[97,51,9,.91],
- [5,69,11,.95],[19,61,10,1.18],[32,66,12,1.34],[68,63,11,.96],[81,68,10,1.23],[94,77,12,1.32],
- [16,87,11,1.12],[30,92,10,1.08],[45,84,12,1.25],[57,93,8,1.1],[71,89,12,1.4],[85,95,9,1.06]]
- const photos=all.map((a,i)=>a.v?-1:i).filter(i=>i>=0)
- const ids=layout.map((_,i)=>photos[Math.floor(i*photos.length/layout.length)])
- const cover=photos.find(i=>all[i].cover)
- if(cover!==undefined){const j=ids.indexOf(cover);if(j!==-1)ids[j]=ids[1];ids[1]=cover}
- const slots=layout.map(([l,t,w,r],i)=>{
-  const el=document.createElement('div')
-  el.className='float'
-  el.style.cssText='--left:'+l+'%;--top:'+t+'%;--w:min('+w+'vw,'+(w*1.73)+'svh);--ratio:'+r+';--z:'+(13+i*11%35)+';--time:'+(4+i%5*.65)+'s;--offset:-'+i*.8+'s;--delay:'+(i*7%layout.length)*.055+'s'
-  const b=button('',()=>{playing=true;show(+b.dataset.index)},'')
-  el.append(b);field.append(el)
-  put(b,ids[i]);return b
- })
- function put(b,n){
-  b.dataset.index=n;b.ariaLabel=label(all[n]);b.innerHTML='<img alt="" src="'+thumb(all[n])+'">'
- }
- if(reduce.matches)return
- let slot=0,n=0
- cycle=setInterval(()=>{
-  const b=slots[slot++%slots.length]
-  if(document.hidden||b.matches(':hover,:focus'))return
-  while(slots.some(el=>+el.dataset.index===n)||all[n].v)n=(n+1)%all.length
-  const img=b.firstChild
-  const next=n;n=(n+1)%all.length
-  const anim=img.animate([{opacity:.9},{opacity:0,transform:'translateY(-18px) scale(.94)'}],{duration:400,fill:'forwards'})
-  anim.onfinish=()=>{
-   if(!b.isConnected)return
-   put(b,next)
-   b.firstChild.animate([{opacity:0,transform:'translateY(24px) scale(.92)'},{opacity:.88,transform:'none'}],{duration:680,easing:'ease-out'})
+let tiles=[],field,source,hero,resizeTimer,previewTimer
+// Keep the collage mounted while moving between photographs.
+function put(tile,n){
+ tile.dataset.index=n
+ tile.ariaLabel='배경 '+label(all[n])
+ const img=new Image()
+ img.alt=''
+ img.src=thumb(all[n])
+ tile.replaceChildren(img)
+}
+function makeField(){
+ field=document.createElement('div')
+ field.className='field'
+ tiles=[]
+ main.prepend(field)
+ const ratio=innerWidth/innerHeight
+ const cols=Math.min(12,Math.max(4,Math.round(Math.sqrt(50*ratio))))
+ const rows=Math.max(4,Math.min(10,Math.round(50/cols)))
+ const count=cols*rows
+ const space=innerWidth<700?5:9
+ const order=all.map((_,i)=>i*37%all.length)
+ const first=order.indexOf(0)
+ const featured=order.findIndex(i=>all[i].cover)
+ const start=Math.floor(rows*.25)
+ ;[order[start],order[first]]=[order[first],order[start]]
+ ;[order[rows+1],order[featured]]=[order[featured],order[rows+1]]
+ for(let c=0;c<cols;c++){
+  const weights=Array.from({length:rows},(_,r)=>1+.26*Math.sin(c*4.6+r*2.5))
+  const sum=weights.reduce((a,b)=>a+b,0)
+  let y=-3
+  for(let r=0;r<rows;r++){
+   const i=tiles.length,h=weights[r]*106/sum
+   const slot=document.createElement('div')
+   slot.className='float'
+   slot.style.cssText='left:calc('+(-1+c*102/cols)+'% + '+space/2+'px);top:calc('+y+'% + '+space/2+'px);width:calc('+102/cols+'% - '+space+'px);height:calc('+h+'% - '+space+'px);--z:'+(6+i%5*2)+';--time:'+(4+i%7*.52)+'s;--offset:-'+i*.74+'s;--delay:'+(i*17%count)*.014+'s'
+   const b=button('',()=>{if(mode==='intro')playing=true;show(+b.dataset.index)},'')
+   put(b,order[i])
+   tiles.push(b);slot.append(b);field.append(slot)
+   y+=h
   }
- },1100)
+ }
+ let k=0,n=0
+ clearInterval(cycle)
+ if(reduce.matches)return
+ cycle=setInterval(()=>{
+  if(document.hidden||mode!=='intro')return
+  const tile=tiles[k++*13%tiles.length]
+  if(tile.matches(':hover,:focus')||+tile.dataset.index===0)return
+  while(tiles.some(b=>+b.dataset.index===n)||all[n].v)n=(n+1)%all.length
+  const next=n;n=(n+1)%all.length
+  const fade=tile.firstChild.animate([{opacity:1},{opacity:0,transform:'translateY(-12px)'}],{duration:300})
+  fade.onfinish=()=>{
+   if(!tile.isConnected||mode!=='intro')return
+   put(tile,next)
+   tile.firstChild.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1}],{duration:530})
+  }
+ },800)
  function move(x,y){field.style.setProperty('--px',x);field.style.setProperty('--py',y)}
  main.onpointermove=e=>move(e.clientX/innerWidth-.5,e.clientY/innerHeight-.5)
  main.onpointerleave=()=>move(0,0)
 }
-narrow.onchange=()=>{if(all&&mode==='intro')intro()}
+function intro(){
+ reset('intro')
+ makeField()
+ const center=document.createElement('div')
+ center.className='center'
+ center.innerHTML='<h1><span>우리가족의</span> 2026</h1>'
+ center.append(button('앨범 재생',()=>{playing=true;show(0)},icon('play'),'circle'))
+ main.append(center)
+}
+function findTile(i){
+ let tile=tiles.find(b=>+b.dataset.index===i)
+ if(tile)return tile
+ // Introduce unseen shots along the edges where the next opening is visible.
+ const candidates=tiles.filter(b=>{
+  const r=b.getBoundingClientRect()
+  return !b.classList.contains('out')&&(r.left+r.width/2<innerWidth*.21||r.right-r.width/2>innerWidth*.79)
+ })
+ tile=candidates[i*11%candidates.length]
+ put(tile,i)
+ return tile
+}
+// Cue the next frame in a visible margin before the current frame retracts.
+function cueNext(){
+ if(mode!=='show'||!all[idx+1]||!hero?.isConnected)return
+ const next=idx+1
+ const bounds=hero.getBoundingClientRect()
+ const visible=tiles.filter(b=>{
+  const r=b.getBoundingClientRect()
+  const x=r.left+r.width/2,y=r.top+r.height/2
+  return !b.matches(':hover,:focus,.out')&&y>42&&y<innerHeight-52&&
+   (x<bounds.left||x>bounds.right||y<bounds.top||y>bounds.bottom)
+ })
+ const current=tiles.find(b=>+b.dataset.index===next)
+ if(!visible.length||visible.includes(current)||current?.matches(':hover,:focus,.out'))return
+ const target=visible[(next*17+Math.floor(next/2))%visible.length]
+ if(current)put(current,+target.dataset.index)
+ put(target,next)
+ if(!reduce.matches)target.firstChild.animate([{opacity:0},{opacity:.88}],{duration:480})
+}
+function fitHero(node,tile){
+ const img=tile.firstChild
+ const aspect=img.naturalWidth/img.naturalHeight||.8
+ const stage=node.parentElement
+ const width=Math.min(stage.clientWidth,stage.clientHeight*aspect)
+ node.style.width=width+'px'
+ node.style.height=width/aspect+'px'
+}
+function fly(node,tile,opening,delay=0){
+ const done=()=>{
+  if(!opening){node.remove();if(source!==tile)tile.classList.remove('out')}
+ }
+ if(reduce.matches){done();return}
+ // Match the tile's cover crop, then reveal the full uncropped frame.
+ const from=tile.getBoundingClientRect(),to=node.getBoundingClientRect()
+ const dx=from.left+from.width/2-to.left-to.width/2
+ const dy=from.top+from.height/2-to.top-to.height/2
+ const scale=Math.max(from.width/to.width,from.height/to.height)
+ const cx=Math.max(0,1-from.width/(scale*to.width))*50
+ const cy=Math.max(0,1-from.height/(scale*to.height))*100
+ const folded={transform:'translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')',clipPath:'inset('+cy*.4+'% '+cx+'% '+cy*.6+'% '+cx+'%)',opacity:.32}
+ const mid={transform:'translate3d('+dx*.56+'px,'+dy*.56+'px,0) rotateY('+(dx<0?10:-10)+'deg) scale('+(scale+.44*(1-scale))+')',opacity:.94}
+ const open={transform:'translate3d(0,0,0) scale(1)',clipPath:'inset(0% 0% 0% 0%)',opacity:1}
+ const animation=node.animate(opening?[folded,mid,open]:[open,mid,folded],{
+  duration:opening?690:440,delay,fill:'backwards',
+  easing:opening?'cubic-bezier(.22,.68,.25,1)':'cubic-bezier(.5,0,.75,.5)'
+ })
+ animation.onfinish=done
+}
+function openFrame(i,a,el){
+ let stage=$('.stage')
+ if(!stage){
+  stage=document.createElement('section')
+  stage.className='stage';main.append(stage)
+ }
+ const old=hero,oldTile=source
+ const tile=findTile(i)
+ source=tile
+ if(old){
+  old.disabled=true;old.ariaHidden='true';old.classList.add('leaving')
+  for(const motion of old.getAnimations())motion.cancel()
+  fly(old,oldTile,false)
+ }
+ tile.classList.add('out')
+ hero=button(label(a)+' 확대',zoom,'','hero')
+ hero.append(el);stage.append(hero)
+ const node=hero
+ const start=()=>{
+  if(node!==hero||!node.isConnected)return
+  fitHero(node,tile)
+  fly(node,tile,true,old?165:0)
+  previewTimer=setTimeout(cueNext,950)
+ }
+ if(tile.firstChild.naturalWidth)start()
+ else{
+  node.style.visibility='hidden'
+  tile.firstChild.decode().catch(()=>{}).then(()=>{node.style.visibility='';start()})
+ }
+}
+addEventListener('resize',()=>{
+ clearTimeout(resizeTimer)
+ resizeTimer=setTimeout(()=>{
+  if(!field?.isConnected)return
+  field.remove();makeField()
+  if(mode==='show'){
+   source=findTile(idx);source.classList.add('out')
+   fitHero(hero,source)
+   source.firstChild.decode().then(()=>{if(hero?.isConnected)fitHero(hero,source)}).catch(()=>{})
+  }
+ },180)
+})
 function wall(){
  if(mode==='wall'){
   if(before==='show')show(idx)
@@ -117,30 +237,26 @@ function end(){
 function show(i){
  if(i<0)return intro()
  if(i>=all.length)return end()
- const dir=i>=idx?1:-1
- reset('show')
+ if(mode==='show'&&idx===i)return
+ if(mode!=='intro'&&mode!=='show'){reset('show');makeField()}
+ clearTimeout(previewTimer);clearInterval(cycle);cancelAnimationFrame(frame)
+ if(active?.tagName==='VIDEO')active.pause()
+ $('.center')?.remove()
+ mode='show';main.dataset.mode=mode
+ $('footer').hidden=false;$('#home span').hidden=false
  idx=i;elapsed=0;ready=false
  const a=all[i],page=Math.floor(i/per),start=page*per
  const strip=$('#strip')
  strip.replaceChildren()
- Array.from($('#pages').children).forEach((b,j)=>b.setAttribute('aria-current',j===page))
  all.slice(start,start+per).forEach((item,j)=>{
   const b=button(label(item),()=>show(start+j),preview(item))
   if(start+j===idx){b.setAttribute('aria-current','true');progress=document.createElement('i');b.append(progress)}
   strip.append(b)
  })
- const nav=$('#pages');nav.scrollLeft=nav.children[page].offsetLeft-nav.clientWidth/2+18
- const stage=document.createElement('section')
- stage.className='stage';stage.style.setProperty('--dir',dir*6+'vw');stage.style.setProperty('--angle',dir*8+'deg')
- for(const d of [-1,1]){
-  const other=all[i+d]
-  if(other)stage.append(button(d<0?'이전 장면':'다음 장면',()=>show(i+d),'<img alt="" src="'+thumb(other)+'">','edge '+(d<0?'prev':'after')))
- }
- const hero=button(label(a)+' 확대',zoom,'','hero')
  const el=document.createElement(a.v?'video':'img')
  if(a.v){el.muted=true;el.playsInline=true;el.poster=thumb(a)}
  else{el.alt=label(a);el.src=thumb(a)}
- hero.append(el);stage.append(hero);main.append(stage);active=el
+ openFrame(i,a,el);active=el
  sync()
  media(a).then(u=>{
   if(el!==active)return
@@ -211,10 +327,6 @@ async function init(){
   const raw=atob(location.hash.slice(1).replaceAll('-','+').replaceAll('_','/'))
   key=await crypto.subtle.importKey('raw',Uint8Array.from(raw,c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt'])
   all=JSON.parse(new TextDecoder().decode(await read('index'))).flat()
-  for(let i=0;i<all.length;i+=per){
-   const n=i/per+1
-   $('#pages').append(button(n+'페이지',()=>show(i),pad(n)))
-  }
   $('header').hidden=false;intro()
  }catch{
   main.innerHTML='<div id="message"></div>'
