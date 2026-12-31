@@ -16,7 +16,7 @@ const button=(label,action,html,cls='')=>{
  el.ariaLabel=label;el.onclick=action;el.innerHTML=html;el.className=cls
  return el
 }
-let key,all,mode='intro',before='intro',idx=0,playing=true,frame,elapsed=0,last=0,active,ready=false,cycle,progress
+let key,all,mode='intro',before='intro',idx=0,playing=true,frame,elapsed=0,last=0,active,ready=false,progress
 const cache=new Map()
 async function read(name){
  const r=await fetch(name+'.bin?v='+(name==='index'?'dates1':'12e2b5d'))
@@ -31,17 +31,17 @@ function media(a){
 const label=a=>(a.v?'영상 ':'사진 ')+pad(a.id)
 const preview=a=>'<img alt="" src="'+thumb(a)+'">'+(a.v?icon('play'):'')
 function reset(view){
- clearTimeout(previewTimer);clearInterval(cycle);cancelAnimationFrame(frame)
+ cancelAnimationFrame(frame)
  if(active?.tagName==='VIDEO')active.pause()
  active=null;mode=view;main.replaceChildren();main.onpointermove=null;main.onpointerleave=null
- hero=source=null;main.dataset.mode=view
+ hero=null;main.dataset.mode=view
  $('footer').hidden=view!=='show'
  $('#home span').hidden=view==='intro'
  updateTools()
  $('#gallery').ariaLabel=view==='wall'?'목록 닫기':'전체 보기'
  $('#gallery').innerHTML=view==='wall'?icon('close'):icon('grid')
 }
-let tiles=[],field,source,hero,resizeTimer,previewTimer
+let tiles=[],field,hero,resizeTimer
 // Keep the collage mounted while moving between photographs.
 function put(tile,n){
  tile.dataset.index=n
@@ -58,7 +58,7 @@ function makeField(){
  main.prepend(field)
  const ratio=innerWidth/innerHeight
  const cols=Math.min(12,Math.max(4,Math.round(Math.sqrt(50*ratio))))
- const rows=Math.max(4,Math.min(10,Math.round(50/cols)))
+ const rows=Math.max(4,Math.ceil(49/cols))
  const count=cols*rows
  const space=innerWidth<700?5:9
  const order=all.map((_,i)=>i).sort((a,b)=>((a*37)%101)-((b*37)%101))
@@ -82,22 +82,27 @@ function makeField(){
    y+=h
   }
  }
- let k=0,n=0
- clearInterval(cycle)
- if(reduce.matches)return
- cycle=setInterval(()=>{
-  if(document.hidden||mode!=='intro')return
-  const tile=tiles[k++*13%tiles.length]
-  if(tile.matches(':hover,:focus')||+tile.dataset.index===0)return
-  while(tiles.some(b=>+b.dataset.index===n)||all[n].v)n=(n+1)%all.length
-  const next=n;n=(n+1)%all.length
-  const fade=tile.firstChild.animate([{opacity:1},{opacity:0,transform:'translateY(-12px)'}],{duration:300})
-  fade.onfinish=()=>{
-   if(!tile.isConnected||mode!=='intro')return
-   put(tile,next)
-   tile.firstChild.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1}],{duration:530})
+ for(let c=0;c<cols;c++){
+  const column=tiles.slice(c*rows,(c+1)*rows)
+  const height=field.clientHeight*1.06
+  for(const b of column){
+   const slot=b.parentNode
+   const speed=(innerWidth<700?18:30)*(1+(c*3%5)*.18)
+   if(!reduce.matches&&mode==='intro'){
+    const extra=document.createElement('div')
+    extra.className='float'
+    extra.style.cssText=slot.style.cssText
+    const other=button('',()=>{playing=true;show(+other.dataset.index)},'')
+    put(other,order[(tiles.indexOf(b)+count)%order.length])
+    extra.append(other);field.append(extra)
+    for(const [k,node] of [slot,extra].entries()){
+     const dir=c%2?1:-1
+     const half=height/speed*1000
+     node.animate([{translate:'0 '+(-dir*height)+'px'},{translate:'0 '+(dir*height)+'px'}],{duration:half*2,delay:k?0:-half,iterations:Infinity})
+    }
+   }
   }
- },800)
+ }
  function move(x,y){field.style.setProperty('--px',x);field.style.setProperty('--py',y)}
  main.onpointermove=e=>move(e.clientX/innerWidth-.5,e.clientY/innerHeight-.5)
  main.onpointerleave=()=>move(0,0)
@@ -111,106 +116,40 @@ function intro(){
  center.append(button('앨범 재생',()=>{playing=true;show(0)},icon('play'),'circle'))
  main.append(center)
 }
-function findTile(i){
- let tile=tiles.find(b=>+b.dataset.index===i)
- if(tile)return tile
- // Introduce unseen shots along the edges where the next opening is visible.
- const candidates=tiles.filter(b=>{
-  const r=b.getBoundingClientRect()
-  return !b.classList.contains('out')&&(r.left+r.width/2<innerWidth*.21||r.right-r.width/2>innerWidth*.79)
- })
- tile=candidates[i*11%candidates.length]
- put(tile,i)
- return tile
-}
-// Cue the next frame in a visible margin before the current frame retracts.
-function cueNext(){
- if(mode!=='show'||!all[idx+1]||!hero?.isConnected)return
- const next=idx+1
- const bounds=hero.getBoundingClientRect()
- const visible=tiles.filter(b=>{
-  const r=b.getBoundingClientRect()
-  const x=r.left+r.width/2,y=r.top+r.height/2
-  return !b.matches(':hover,:focus,.out')&&y>42&&y<innerHeight-52&&
-   (x<bounds.left||x>bounds.right||y<bounds.top||y>bounds.bottom)
- })
- const current=tiles.find(b=>+b.dataset.index===next)
- if(!visible.length||visible.includes(current)||current?.matches(':hover,:focus,.out'))return
- const target=visible[(next*17+Math.floor(next/2))%visible.length]
- if(current)put(current,+target.dataset.index)
- put(target,next)
- if(!reduce.matches)target.firstChild.animate([{opacity:0},{opacity:.88}],{duration:480})
-}
-function fitHero(node,tile){
- const img=tile.firstChild
- const aspect=img.naturalWidth/img.naturalHeight||.8
- const stage=node.parentElement
- const width=Math.min(stage.clientWidth,stage.clientHeight*aspect)
- node.style.width=width+'px'
- node.style.height=width/aspect+'px'
-}
-function fly(node,tile,opening,delay=0){
- const done=()=>{
-  if(!opening){node.remove();if(source!==tile)tile.classList.remove('out')}
- }
- if(reduce.matches){done();return}
- // Match the tile's cover crop, then reveal the full uncropped frame.
- const from=tile.getBoundingClientRect(),to=node.getBoundingClientRect()
- const dx=from.left+from.width/2-to.left-to.width/2
- const dy=from.top+from.height/2-to.top-to.height/2
- const scale=Math.max(from.width/to.width,from.height/to.height)
- const cx=Math.max(0,1-from.width/(scale*to.width))*50
- const cy=Math.max(0,1-from.height/(scale*to.height))*100
- const folded={transform:'translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')',clipPath:'inset('+cy*.4+'% '+cx+'% '+cy*.6+'% '+cx+'%)',opacity:.32}
- const mid={transform:'translate3d('+dx*.56+'px,'+dy*.56+'px,0) rotateY('+(dx<0?10:-10)+'deg) scale('+(scale+.44*(1-scale))+')',opacity:.94}
- const open={transform:'translate3d(0,0,0) scale(1)',clipPath:'inset(0% 0% 0% 0%)',opacity:1}
- const animation=node.animate(opening?[folded,mid,open]:[open,mid,folded],{
-  duration:opening?690:440,delay,fill:'backwards',
-  easing:opening?'cubic-bezier(.22,.68,.25,1)':'cubic-bezier(.5,0,.75,.5)'
- })
- animation.onfinish=done
-}
-function openFrame(i,a,el){
+function openFrame(a,el,back){
  let stage=$('.stage')
  if(!stage){
-  stage=document.createElement('section')
-  stage.className='stage';main.append(stage)
+  stage=document.createElement('div')
+  stage.className='stage'
+  main.append(stage)
  }
- const old=hero,oldTile=source
- const tile=findTile(i)
- source=tile
- if(old){
-  old.disabled=true;old.ariaHidden='true';old.classList.add('leaving')
-  for(const motion of old.getAnimations())motion.cancel()
-  fly(old,oldTile,false)
- }
- tile.classList.add('out')
- hero=button(label(a)+' 확대',zoom,'','hero')
- hero.append(el);stage.append(hero)
- const node=hero
- const start=()=>{
-  if(node!==hero||!node.isConnected)return
-  fitHero(node,tile)
-  fly(node,tile,true,old?165:0)
-  previewTimer=setTimeout(cueNext,950)
- }
- if(tile.firstChild.naturalWidth)start()
- else{
-  node.style.visibility='hidden'
-  tile.firstChild.decode().catch(()=>{}).then(()=>{node.style.visibility='';start()})
- }
+ stage.querySelectorAll('.leaving').forEach(n=>n.remove())
+ const previous=hero
+ hero=button(label(a)+' 확대',zoom,'','sheet')
+ const date=document.createElement('time')
+ date.textContent=a.date.replaceAll('.', ' . ')
+ hero.append(el,date)
+ stage.append(hero)
+ if(!previous)return
+ previous.classList.add('leaving')
+ previous.disabled=true
+ previous.getAnimations().forEach(x=>x.cancel())
+ if(reduce.matches){previous.remove();return}
+ const leaf=back?hero:previous
+ leaf.style.zIndex='3'
+ const motion=leaf.animate([
+  {transform:'rotateY(0deg)',filter:'brightness(1)',offset:0},
+  {transform:'rotateY(-25deg) skewY(-1.8deg)',filter:'brightness(1.04)',offset:.32},
+  {transform:'rotateY(-76deg) skewY(-3deg)',filter:'brightness(.72)',offset:.7},
+  {transform:'rotateY(-104deg)',filter:'brightness(.62)'}
+ ],{duration:740,easing:'cubic-bezier(.33,.02,.24,1)',direction:back?'reverse':'normal'})
+ const under=back?previous:hero
+ under.animate([{filter:'brightness(.46)'},{filter:'brightness(1)'}],{duration:650,direction:back?'reverse':'normal'})
+ motion.onfinish=()=>{previous.remove();leaf.style.zIndex=''}
 }
 addEventListener('resize',()=>{
  clearTimeout(resizeTimer)
- resizeTimer=setTimeout(()=>{
-  if(!field?.isConnected)return
-  field.remove();makeField()
-  if(mode==='show'){
-   source=findTile(idx);source.classList.add('out')
-   fitHero(hero,source)
-   source.firstChild.decode().then(()=>{if(hero?.isConnected)fitHero(hero,source)}).catch(()=>{})
-  }
- },180)
+ resizeTimer=setTimeout(()=>{if(mode==='intro'&&field?.isConnected){field.remove();makeField()}},160)
 })
 function wall(){
  if(mode==='wall'){
@@ -234,69 +173,61 @@ function wall(){
 }
 const [secret,adminToken,snapshot]=location.hash.slice(1).split('.')
 const EDITING=true
-const endpoint=''
+
 const encoder=new TextEncoder()
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(text))),b=>b.toString(16).padStart(2,'0')).join('')
-let originals,editing=false,guestKey,access,hiddenIds=[],entries=[],busy=false
+let originals,editing=false,shareKey,hiddenIds=[],busy=false
 const localName='reel2026-v1'
 let shared
 async function copyAlbum(){
  try{
-  const data=JSON.stringify({hidden:hiddenIds,notes:entries})
+  const data=JSON.stringify({hidden:hiddenIds})
   const token=(await seal(data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-  const link=location.origin+location.pathname+'?v=7#'+secret+'..'+token
+  const link=location.origin+location.pathname+'?v=8#'+secret+'..'+token
   if(link.length>16000)return message('댓글이 많아 링크에 모두 담을 수 없습니다.')
   await navigator.clipboard.writeText(link)
-  message('현재 사진과 댓글을 담은 가족용 링크를 복사했습니다.')
+  message('현재 사진을 담은 가족용 링크를 복사했습니다.')
  }catch{message('링크를 복사하려면 클립보드 접근을 허용해 주세요.')}
 }
 
 async function storage(op='list',data={}){
- if(!endpoint){
-  const record=JSON.parse(localStorage.getItem(localName)||'{"hidden":[],"notes":[]}')
-  if(op==='note')record.notes.unshift(data.body)
-  if(op==='set'&&editing)record.hidden=data.hidden
-  if(op!=='list')localStorage.setItem(localName,JSON.stringify(record))
-  if(shared)return {hidden:shared.hidden,notes:[...new Set([...record.notes,...shared.notes])]}
-  return record
+ const record=JSON.parse(localStorage.getItem(localName)||'{"hidden":[]}')
+ if(op==='set'&&editing){
+  record.hidden=data.hidden
+  localStorage.setItem(localName,JSON.stringify(record))
  }
- const response=await fetch(endpoint,{method:'POST',referrerPolicy:'no-referrer',credentials:'omit',body:JSON.stringify({access,op,...data,...(op==='set'?{admin:adminToken}:{})}),signal:AbortSignal.timeout(18000)})
- const record=await response.json()
- if(!Array.isArray(record.hidden)||!Array.isArray(record.notes))throw Error('unavailable')
- return record
+ return shared||record
 }
 async function seal(data){
  const iv=crypto.getRandomValues(new Uint8Array(12))
- const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv},guestKey,encoder.encode(data))
+ const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv},shareKey,encoder.encode(data))
  return btoa(String.fromCharCode(...iv,...new Uint8Array(sealed)))
 }
 async function unpack(body){
  const buf=Uint8Array.from(atob(body),c=>c.charCodeAt(0))
- return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},guestKey,buf.slice(12))))
+ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},shareKey,buf.slice(12))))
 }
 async function setup(){
  editing=EDITING&&!!adminToken&&await digest(adminToken)==='b2cbd3d7f3cd3cb2226e848049a1ec91f89a93e0a6b2bc55676eabef9de8858b'
- access=await digest('guestbook:'+secret)
- guestKey=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',encoder.encode('note:'+secret)),'AES-GCM',false,['encrypt','decrypt'])
+ shareKey=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',encoder.encode('note:'+secret)),'AES-GCM',false,['encrypt','decrypt'])
  originals=all
- if(snapshot&&!endpoint&&!adminToken){
+ if(snapshot&&!adminToken){
   shared=await unpack(snapshot.replaceAll('-','+').replaceAll('_','/'))
-  if(!Array.isArray(shared.hidden)||!Array.isArray(shared.notes)||shared.hidden.length>=all.length)throw Error('link')
+  if(!Array.isArray(shared.hidden)||shared.hidden.length>=all.length)throw Error('link')
  }
  const record=await storage()
  hiddenIds=record.hidden
- entries=record.notes
  all=originals.filter(a=>!hiddenIds.includes(a.id))
- $('#book').onclick=end
+ $('#copy').onclick=copyAlbum
  $('#bin').onclick=trash
  $('#remove').onclick=()=>changeItem(all[idx],true)
 }
 function updateTools(){
+ $('#copy').hidden=!editing
  $('#info').hidden=mode!=='show'
  $('#remove').hidden=!editing
  $('#bin').hidden=!editing||!hiddenIds.length
- $('#book').hidden=mode==='end'
- if(mode==='show')$('#date').textContent=all[idx]?.date||''
+
 }
 function message(text){
  $('#notice').textContent=text
@@ -333,7 +264,7 @@ async function changeItem(a,remove){
   else if(current==='wall'){reset('intro');wall()}
   else if(current==='show'){reset('intro');show(Math.min(pos,all.length-1))}
   else intro()
-  message((remove?'앨범에서 삭제했습니다.':'복원했습니다.')+(endpoint?'':' 이 브라우저에 저장됩니다.'))
+  message((remove?'앨범에서 삭제했습니다.':'복원했습니다.')+' 이 브라우저에 저장됩니다.')
  }catch{message('저장하지 못했습니다. 다시 시도해 주세요.')}
  finally{busy=false}
 }
@@ -345,61 +276,22 @@ function trash(){
  }
  main.append(grid)
 }
-async function drawNotes(){
- const list=$('#notes')
- if(!list)return
- const notes=await Promise.all(entries.map(b=>unpack(b).catch(()=>null)))
- list.replaceChildren()
- notes.filter(Boolean).forEach(note=>{
-  const item=document.createElement('article'),name=document.createElement('strong'),date=document.createElement('time'),body=document.createElement('p')
-  name.textContent=note.name
-  date.textContent=new Date(note.time).toLocaleDateString('ko-KR')
-  body.textContent=note.text
-  item.append(name,date,body);list.append(item)
- })
-}
-async function refreshNotes(){
- try{entries=(await storage()).notes;await drawNotes()}catch{message('댓글을 새로 불러오지 못했습니다.')}
-}
 function end(){
  reset('end')
  const a=all.find(a=>a.cover&&!a.v)||all.find(a=>!a.v)||all.at(-1)
- main.innerHTML='<div class="closing"><section><img alt="우리 가족" src="'+thumb(a)+'"><p>우리 가족, 2026년 한 해 정말 수고 많았어요.<br>내년에도 우리 넷, 자주 웃고 건강해요.</p></section><section class="guest"><div><h2>가족에게 한마디</h2><button id="refresh" aria-label="댓글 새로고침">'+icon('again')+'</button></div><form><input aria-label="이름" placeholder="이름" required maxlength="18"><textarea aria-label="댓글" placeholder="올해 기억에 남는 순간을 남겨 주세요." required maxlength="400"></textarea><div><small></small><button type="submit">남기기</button></div></form><div id="notes" aria-live="polite"></div></section></div>'
+ main.innerHTML='<div class="closing"><section><img alt="우리 가족" src="'+thumb(a)+'"><p>우리 가족, 2026년 한 해 정말 수고 많았어요.<br>내년에도 우리 넷, 자주 웃고 건강해요.</p></section></div>'
  const el=$('.closing img')
  if(!a.v)media(a).then(u=>el.src=u).catch(()=>{})
  $('.closing section').append(button('처음부터 다시 보기',intro,icon('again')))
- $('.guest form small').textContent=endpoint?'가족 링크로 함께 보는 글입니다.':'이 브라우저에 저장됩니다.'
- if(!endpoint){
-  const copy=button('가족용 링크 복사',copyAlbum,'가족용 링크 복사','copy')
-  const hint=document.createElement('small')
-  hint.textContent='지금 보이는 사진과 댓글을 함께 보려면 새 링크를 가족에게 보내 주세요.'
-  $('.guest form').after(copy,hint)
- }
- $('#refresh').onclick=refreshNotes
- drawNotes()
- if(endpoint)refreshNotes()
- $('.guest form').onsubmit=async e=>{
-  e.preventDefault()
-  const form=e.currentTarget,[name,text,submit]=form.elements
-  if(!name.value.trim()||!text.value.trim())return message('이름과 글을 입력해 주세요.')
-  submit.disabled=true;submit.textContent='저장 중…'
-  try{
-   const body=await seal(JSON.stringify({name:name.value.trim(),text:text.value.trim(),time:Date.now()}))
-   const record=await storage('note',{body})
-   entries=record.notes
-   text.value='';await drawNotes()
-   message('글을 남겼습니다.')
-  }catch{message('저장하지 못했습니다. 다시 시도해 주세요.')}
-  finally{submit.disabled=false;submit.textContent='남기기'}
- }
 }
 function show(i){
  if(busy&&mode==='show')return
  if(i<0)return intro()
  if(i>=all.length)return end()
  if(mode==='show'&&idx===i)return
- if((mode!=='intro'&&mode!=='show')||!field?.isConnected){reset('show');makeField()}
- clearTimeout(previewTimer);clearInterval(cycle);cancelAnimationFrame(frame)
+ const back=i<idx
+ if(mode!=='show'){reset('show');makeField()}
+ cancelAnimationFrame(frame)
  if(active?.tagName==='VIDEO')active.pause()
  $('.center')?.remove()
  mode='show';main.dataset.mode=mode
@@ -416,7 +308,7 @@ function show(i){
  const el=document.createElement(a.v?'video':'img')
  if(a.v){el.muted=true;el.playsInline=true;el.poster=thumb(a)}
  else{el.alt=label(a);el.src=thumb(a)}
- openFrame(i,a,el);active=el
+ openFrame(a,el,back);active=el
  sync()
  media(a).then(u=>{
   if(el!==active)return
