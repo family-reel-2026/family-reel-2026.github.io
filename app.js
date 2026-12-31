@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s),main=$('main'),dialog=$('dialog')
-const per=7, duration=2700, reduce=matchMedia('(prefers-reduced-motion:reduce)')
+const per=7, duration=3200, reduce=matchMedia('(prefers-reduced-motion:reduce)')
 const pad=n=>String(n).padStart(2,'0'),thumb=a=>'data:image/jpeg;base64,'+a.thumb
 const shapes={
  play:'<path fill="currentColor" stroke="none" d="M6 3L21 12 6 21Z"/>',
@@ -88,7 +88,7 @@ function makeField(){
   for(const b of column){
    const slot=b.parentNode
    const speed=(innerWidth<700?18:30)*(1+(c*3%5)*.18)
-   if(!reduce.matches&&mode==='intro'){
+   if(!reduce.matches){
     const extra=document.createElement('div')
     extra.className='float'
     extra.style.cssText=slot.style.cssText
@@ -107,6 +107,13 @@ function makeField(){
  main.onpointermove=e=>move(e.clientX/innerWidth-.5,e.clientY/innerHeight-.5)
  main.onpointerleave=()=>move(0,0)
 }
+function softenField(){
+ field.inert=true
+ main.onpointermove=main.onpointerleave=null
+ for(const motion of field.getAnimations({subtree:true})){
+  if(motion.effect.getTiming().iterations===Infinity)motion.updatePlaybackRate(.32)
+ }
+}
 function intro(){
  reset('intro')
  makeField()
@@ -123,11 +130,11 @@ function stamp(a){
 function fanPosition(n){
  const {clientWidth:w,clientHeight:h}=main
  const side=Math.sign(n),k=Math.abs(n)-1
- const width=Math.min(w*.44,h*.264)
- const gap=Math.min(w*.068,h*.062)
- const dx=side*(width*.315+gap*k)
- const dy=h*.745+gap*k*k*.031
- return {dx,dy,width,angle:side*(4+k*3.5),turn:side*(54+k*1.5)}
+ const width=Math.min(w*.246,h*.151)
+ const gap=Math.min((w*.49-width)/6,h*.055)
+ const dx=side*(width*.487+gap*k)
+ const dy=h*.797+gap*k*k*.020
+ return {dx,dy,width,angle:side*(2+k*2.35),turn:side*(6+k*1.35)}
 }
 function arrange(b,n){
  const {dx,dy,width,angle,turn}=fanPosition(n)
@@ -138,12 +145,12 @@ function arrange(b,n){
 function layoutCard(node){
  const w=main.clientWidth,h=main.clientHeight
  const ratio=+node.dataset.ratio
- const margin=Math.min(h*.115,w*.235)
- const width=Math.min(w*.726,h*.78,(h*.56-margin)/(.9/ratio+.05))
+ const margin=Math.min(h*.098,w*.193)
+ const width=Math.min(w*.844,h*.93,(h*.64-margin)/(.9/ratio+.05))
  node.style.width=width+'px'
  node.style.height=(width*(.9/ratio+.05)+margin)+'px'
  node.style.setProperty('--margin',margin+'px')
- node.style.top=h*.367+'px'
+ node.style.top=h*.389+'px'
 }
 function spread(i){
  const fan=$('#strip')
@@ -160,7 +167,7 @@ function spread(i){
    b=button(label(a),()=>show(j),preview(a)+'<span>'+stamp(a)+'</span>','mini')
    b.dataset.i=j
    fan.append(b)
-   if(!reduce.matches)b.animate([{opacity:0},{opacity:1}],{duration:260,delay:origin&&n===-origin?385:0,fill:'backwards'})
+   if(!reduce.matches)b.animate([{opacity:0},{opacity:1}],{duration:260,delay:origin&&n===-origin?490:0,fill:'backwards'})
   }
   prior.delete(j)
   b.dataset.slot=n
@@ -169,41 +176,29 @@ function spread(i){
  for(const b of prior.values())b.remove()
  return origin
 }
-function setScenery(i){
- const bg=$('.scenery')
- const page=Math.floor(i/per)
- if(bg.dataset.page===String(page))return
- bg.dataset.page=page
- const group=all.slice(page*per,page*per+per)
- const a=(page===0&&all.find(x=>x.cover&&!x.v))||group.find(x=>!x.v)||all[i]
- const image=new Image()
- image.alt='';image.src=thumb(a)
- bg.append(image)
- if(!a.v)media(a).then(url=>{if(bg.lastChild===image)image.src=url}).catch(()=>{})
- if(!reduce.matches)image.animate([{opacity:0},{opacity:1}],{duration:850})
- setTimeout(()=>{while(image.previousSibling)image.previousSibling.remove()},880)
-}
 function transfer(node,n,enter){
  const {dx,dy,width,angle,turn}=fanPosition(n)
  const dir=Math.sign(n),y=dy-parseFloat(node.style.top)
  const scale=width/node.offsetWidth
  const start='translate('+dx+'px,'+y+'px) rotateZ('+angle+'deg) rotateY('+turn+'deg) scale('+scale+','+(width*1.22/node.offsetHeight)+')'
- const mid='translate('+dx*.58+'px,'+y*.5+'px) rotateZ('+dir*8+'deg) rotateY('+dir*34+'deg) rotateX(-9deg) scale(.84)'
+ const mid='translate('+dx*.58+'px,'+y*.5+'px) rotateZ('+dir*8+'deg) rotateY('+dir*23+'deg) rotateX(-9deg) scale(.84)'
  const anim=node.animate([
   {transform:start,filter:'brightness(.72)',offset:0},
   {transform:mid,filter:'brightness(.94)',offset:.4},
   {transform:'translateY(-1.2vh) rotateZ('+(-dir*1.8)+'deg) rotateY(0deg) scale(1.015)',filter:'brightness(1.02)',offset:.84},
   {transform:'none',filter:'brightness(1)'}
- ],{duration:enter?620:465,direction:enter?'normal':'reverse',easing:enter?'cubic-bezier(.18,.55,.24,1)':'ease-in-out',fill:'backwards',delay:enter?95:0})
+ ],{duration:enter?860:570,direction:enter?'normal':'reverse',easing:enter?'cubic-bezier(.18,.55,.24,1)':'ease-in-out',fill:'backwards',delay:enter?95:0})
  if(!enter)anim.onfinish=()=>node.remove()
 }
 function openFrame(a,el,back){
  let stage=$('.stage')
  if(!stage){
-  main.innerHTML='<div class="scenery"></div><nav id="strip" aria-label="주변 사진"></nav><div class="stage"></div>'
+  if(!field?.isConnected)makeField()
+  softenField()
+  main.insertAdjacentHTML('beforeend','<nav id="strip" aria-label="주변 사진"></nav><div class="stage"></div>')
   stage=$('.stage')
  }
- setScenery(idx)
+
  const origin=spread(idx)
  stage.querySelectorAll('.leaving').forEach(n=>n.remove())
  const previous=hero
@@ -245,7 +240,7 @@ function openFrame(a,el,back){
 addEventListener('resize',()=>{
  clearTimeout(resizeTimer)
  resizeTimer=setTimeout(()=>{
-  if(mode==='intro'&&field?.isConnected){field.remove();makeField()}
+  if(field?.isConnected){field.remove();makeField();if(mode==='show')softenField()}
   if(mode==='show'&&hero?.dataset.ratio){
    layoutCard(hero)
    for(const b of $('#strip').children)arrange(b,+b.dataset.slot)
@@ -284,7 +279,7 @@ async function copyAlbum(){
  try{
   const data=JSON.stringify({hidden:hiddenIds})
   const token=(await seal(data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-  const link=location.origin+location.pathname+'?v=12#'+secret+'..'+token
+  const link=location.origin+location.pathname+'?v=13#'+secret+'..'+token
   if(link.length>16000)return message('댓글이 많아 링크에 모두 담을 수 없습니다.')
   await navigator.clipboard.writeText(link)
   message('현재 사진을 담은 가족용 링크를 복사했습니다.')
@@ -391,7 +386,7 @@ function show(i){
  if(i>=all.length)return end()
  if(mode==='show'&&idx===i)return
  const back=i<idx
- if(mode!=='show'){reset('show')}
+ if(mode!=='show'&&mode!=='intro')reset('show')
  cancelAnimationFrame(frame)
  if(active?.tagName==='VIDEO')active.pause()
  $('.center')?.remove()

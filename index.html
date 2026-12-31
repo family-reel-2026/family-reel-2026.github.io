@@ -36,14 +36,14 @@ header{top:0}footer{bottom:0}header>*,footer>*{pointer-events:auto}
 #gallery{gap:12px;height:44px;font-size:13px;letter-spacing:.03em}
 #gallery svg{width:20px}
 #gallery:hover,#home:hover,.arrows button:hover{opacity:.65}
-main{height:100dvh;position:relative;overflow:hidden;isolation:isolate;touch-action:pan-y}
+main{height:100dvh;position:relative;overflow:hidden;overflow:clip;overflow-anchor:none;isolation:isolate;touch-action:pan-y}
 #message,.center,.closing{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center}
 #message{color:var(--muted)}
 .center{pointer-events:none;z-index:4;gap:clamp(20px,4vh,48px)}
 h1{font:normal min(15vw,22svh)/.84 'Times New Roman',serif;letter-spacing:-.083em;padding-right:.085em;margin:0;animation:in .95s both}
 .circle{width:clamp(56px,5vw,80px);aspect-ratio:1;border-radius:50%;border:1px solid #ffffff85;transition:background .3s,color .3s;pointer-events:auto}
 .circle:hover{background:white;color:#111}.circle svg{width:36%;height:36%}
-.field{position:absolute;inset:0;perspective:1300px;transform-style:preserve-3d;--px:0;--py:0}
+.field{position:absolute;inset:0;overflow:clip;overflow-anchor:none;perspective:1300px;transform-style:preserve-3d;--px:0;--py:0}
 .float{position:absolute;transform:translate3d(calc(var(--px)*var(--z)*1px),calc(var(--py)*var(--z)*1px),0) rotateY(calc(var(--px)*3deg)) rotateX(calc(var(--py)*-3deg));transition:transform .85s cubic-bezier(.2,.7,.3,1);animation:lift .92s cubic-bezier(.18,.75,.24,1) backwards;animation-delay:var(--delay)}
 .float button{width:100%;height:100%;position:relative;animation:drift var(--time) ease-in-out infinite alternate;animation-delay:var(--offset);transition:scale .5s,opacity .5s}
 .float img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;opacity:.88;transition:opacity .4s,filter .4s;filter:saturate(.82)}
@@ -129,7 +129,7 @@ dialog:after{content:attr(data-date);left:0;text-align:center;padding-bottom:20p
 dialog:after{font-size:clamp(24px,4svh,48px)}
 @media(max-width:760px) and (orientation:portrait){
  .arrows{padding:0}
- .arrows button{width:49px;height:74px;border-radius:0 32px 32px 0;background:#1119}
+ .arrows button{width:40px;height:68px;border-radius:0 32px 32px 0;background:#1119}
  .arrows button:last-child{border-radius:32px 0 0 32px}
  #info{left:40%}
 }
@@ -150,9 +150,9 @@ dialog:after{font-size:clamp(20px,3svh,32px)}
 }
 @media(max-height:500px) and (orientation:landscape){
 }
-.scenery,.scenery img,.scenery:after,.stage,#strip{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.scenery img{object-fit:cover;object-position:50% 38%;filter:saturate(.72) sepia(.14) blur(2px);transform:scale(1.02)}
-.scenery:after{content:'';background:linear-gradient(#140e0b8c,#17110c55 40%,#140d09b0),radial-gradient(ellipse,#0001 30%,#0006)}
+main[data-mode=show] .field{opacity:.37}
+main[data-mode=show]:after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,#0e0904aa,transparent 80%)}
+.stage,#strip{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .stage{perspective:1450px;perspective-origin:50% 52%;z-index:3}
 .print,.mini{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;background:linear-gradient(118deg,#f7f4eb,#fffdf5 58%,#ebe5d9);color:#332d27;box-shadow:inset 0 0 0 1px #fff9,0 2px 2px #1b130f88,0 9px 30px #10090466;pointer-events:auto;overflow:hidden;position:absolute;left:50%;border-radius:1.6% / 1.3%;user-select:none}
 .print{translate:-50% -50%;cursor:zoom-in;container-type:inline-size;box-shadow:0 1px 2px #09060466,0 12px 28px #150e0b55,0 35px 55px #150e0b33}
@@ -160,22 +160,22 @@ dialog:after{font-size:clamp(20px,3svh,32px)}
 .print>img,.print>video,.mini img{display:block;min-height:0;width:90%;height:100%;margin:0 auto;object-fit:contain;pointer-events:none;border-radius:1%;align-self:end}
 .print>img,.print>video{height:calc(100% - 5cqw)}
 .margin{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.42svh;height:var(--margin);padding:0 4%}
-.margin time,.mini span{font:400 min(4.1svh,8.2vw,12cqw)/1.12 'Bradley Hand','Segoe Print','Chalkboard SE',cursive;letter-spacing:.015em;transform:rotate(-2deg);white-space:nowrap}
+.margin time,.mini span{font:400 min(2.9svh,5.7vw,8.8cqw)/1.12 'Bradley Hand','Segoe Print','Chalkboard SE',cursive;letter-spacing:.015em;transform:rotate(-2deg);white-space:nowrap}
 .margin span{font:400 clamp(12px,min(1.94svh,3.55vw),26px)/1.36 var(--serif);letter-spacing:-.045em;word-break:keep-all;text-wrap:balance;color:#53463a}
 #strip{isolation:isolate;z-index:2}
 .mini{aspect-ratio:1/1.22;top:0;transition:transform .55s cubic-bezier(.21,.7,.21,1),filter .3s,translate .35s;filter:brightness(.85);container-type:inline-size}
 .mini img{object-fit:cover;height:calc(100% - 6cqw);object-position:50% 40%}
-.mini span{font-size:9cqw;line-height:2.6}
+.mini span{font-size:7.8cqw;line-height:2.9}
 .mini svg{position:absolute;left:45%;top:42%;color:white}
 @media(hover:hover){.mini:hover{translate:0 -3vh;filter:brightness(1.06)}}
 .mini:focus-visible{translate:0 -2vh;filter:brightness(1.06)}
 footer{background:linear-gradient(transparent,#09060577);box-shadow:none;justify-content:center}
 #toggle{background:#15100c88;border-color:#fffa;backdrop-filter:blur(10px);position:relative}
 #progress{position:absolute;bottom:0;left:0;width:100%;height:2px;transform-origin:left;background:#fff9;pointer-events:none}
-.arrows{bottom:25%;top:0}
+.arrows{bottom:22%;top:0}
 .arrows button{background:#15100c55}
 @media(max-height:520px) and (orientation:landscape){
- .margin time{font-size:3.6svh}.margin span{font-size:2.8svh}
+ .margin time{font-size:2.9svh}.margin span{font-size:2.4svh}
  #toggle{width:36px;height:36px}
 }
 </style>
@@ -185,4 +185,4 @@ footer{background:linear-gradient(transparent,#09060577);box-shadow:none;justify
 <main><div id="message">우리가족의 2026</div></main>
 <footer hidden><button id="toggle"></button><i id="progress"></i><div class="arrows"><button id="prev" aria-label="이전"></button><button id="next" aria-label="다음"></button></div></footer>
 <aside role="status" id="notice"></aside><dialog><button aria-label="닫기"></button></dialog><dialog id="confirm" aria-label="앨범에서 삭제"><img alt=""><time></time><p>이 장면을 앨범에서 삭제할까요?</p><small>원본은 유지되며 휴지통에서 복원할 수 있어요.</small><form method="dialog"><button autofocus>취소</button><button value="yes">삭제</button></form></dialog>
-<script src="app.js?v=12"></script></html>
+<script src="app.js?v=13"></script></html>
